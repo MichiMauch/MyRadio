@@ -14,7 +14,6 @@ import androidx.media3.session.SessionToken
 import com.example.myradio.cast.CastManager
 import com.example.myradio.cast.CastState
 import com.example.myradio.data.local.db.MyRadioDatabase
-import com.example.myradio.data.local.db.SongHistoryEntity
 import com.example.myradio.data.local.db.toPlayedSong
 import com.example.myradio.data.model.PlayedSong
 import com.example.myradio.data.model.PodcastEpisode
@@ -197,7 +196,17 @@ class PlaybackViewModel(
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         if (_playbackState.value.outputRoute == PlaybackRoute.CAST) return
-                        val station = mediaItem?.mediaId?.toIntOrNull()?.let { id ->
+
+                        // ICY metadata updates trigger replaceMediaItem() which fires
+                        // this callback. Same station → skip reset to preserve
+                        // currentStation and nowPlayingTitle.
+                        val newMediaId = mediaItem?.mediaId
+                        if (newMediaId != null && newMediaId == _playbackState.value.currentMediaId) {
+                            Log.d(TAG, "onMediaItemTransition: same station ($newMediaId), skipping reset")
+                            return
+                        }
+
+                        val station = newMediaId?.toIntOrNull()?.let { id ->
                             repository.getStationById(id)
                         }
                         val metadata = mediaItem?.mediaMetadata
@@ -244,18 +253,8 @@ class PlaybackViewModel(
                             )
                         }
 
-                        if (trackTitle != null && _playbackState.value.currentStation != null) {
-                            val entity = SongHistoryEntity(
-                                stationName = _playbackState.value.currentStation?.name ?: "",
-                                songTitle = trackTitle,
-                                timestamp = System.currentTimeMillis(),
-                                stationLogoUrl = _playbackState.value.currentStation?.logoUrl ?: ""
-                            )
-                            viewModelScope.launch(Dispatchers.IO) {
-                                songHistoryDao.insert(entity)
-                                songHistoryDao.trimToMaxEntries()
-                            }
-                        }
+                        // Song history is written by PlaybackService, which keeps
+                        // running when the Activity stops and releases this controller.
                     }
 
                     override fun onPlayerError(error: PlaybackException) {

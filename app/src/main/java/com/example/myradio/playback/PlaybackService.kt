@@ -14,24 +14,37 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.myradio.data.local.StationsDataSource
 import com.example.myradio.data.local.db.MyRadioDatabase
+import com.example.myradio.data.local.db.SongHistoryEntity
 import com.example.myradio.data.local.db.toRadioStation
+import com.example.myradio.data.model.RadioStation
 import com.example.myradio.widget.RadioWidgetProvider
 import com.example.myradio.widget.WidgetState
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var lastIcyTitle: String? = null
+    private var icyStreamName: String? = null
+
+    // Song history is written here, not in the ViewModel: the MediaController is
+    // released in MainActivity.onStop(), so UI-side recording only ever captured
+    // the tracks that played while the app was visible.
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         private const val TAG = "PlaybackService"
@@ -101,6 +114,13 @@ class PlaybackService : MediaSessionService() {
                     val entry = metadata.get(i)
                     Log.d(TAG, "onMetadata entry: ${entry.javaClass.simpleName} -> $entry")
 
+                    // The stream announces its own name once on connect — a useful
+                    // extra hint for recognising station promos later on.
+                    if (entry is IcyHeaders) {
+                        icyStreamName = entry.name
+                        Log.d(TAG, "ICY stream name: '${entry.name}'")
+                    }
+
                     if (entry is IcyInfo) {
                         val icyTitle = entry.title
                         Log.d(TAG, "ICY title: '$icyTitle'")
@@ -137,6 +157,7 @@ class PlaybackService : MediaSessionService() {
                                 updatedItem
                             )
                             Log.d(TAG, "Updated metadata: station='$stationName', track='$icyTitle'")
+                            recordSongHistory(currentItem.mediaId, icyTitle)
                             updateWidget()
                         }
                     }
@@ -153,6 +174,7 @@ class PlaybackService : MediaSessionService() {
                 ): ListenableFuture<List<MediaItem>> {
                     // Reset ICY title tracking for new station
                     lastIcyTitle = null
+                    icyStreamName = null
 
                     // When MediaController sends MediaItems via setMediaItem(),
                     // the URI gets stripped and placed in requestMetadata.
@@ -198,6 +220,7 @@ class PlaybackService : MediaSessionService() {
 
                     if (station != null) {
                         lastIcyTitle = null
+                        icyStreamName = null
                         val mediaItem = MediaItem.Builder()
                             .setMediaId(station.id.toString())
                             .setUri(station.streamUrl)
@@ -231,6 +254,49 @@ class PlaybackService : MediaSessionService() {
         Log.d(TAG, "onCreate: MediaSession created successfully")
     }
 
+    /**
+     * Persists a newly announced ICY title. Runs independently of any connected
+     * MediaController so tracks are recorded while the app is in the background.
+     */
+    private fun recordSongHistory(mediaId: String?, icyTitle: String) {
+        // Podcast items use "podcast:<id>" — only radio stations get a song history.
+        val stationId = mediaId?.toIntOrNull() ?: return
+
+        val streamName = icyStreamName
+
+        serviceScope.launch {
+            val station = findStationById(stationId) ?: return@launch
+            val title = icyTitle.trim()
+
+            if (StreamTitleFilter.isStationPromo(title, station.name, station.genre, streamName)) {
+                Log.d(TAG, "recordSongHistory: skipping station promo '$title'")
+                return@launch
+            }
+
+            val dao = MyRadioDatabase.getInstance(this@PlaybackService).songHistoryDao()
+            dao.insert(
+                SongHistoryEntity(
+                    stationName = station.name,
+                    songTitle = title,
+                    timestamp = System.currentTimeMillis(),
+                    stationLogoUrl = station.logoUrl
+                )
+            )
+            dao.trimToMaxEntries()
+            Log.d(TAG, "recordSongHistory: stored '$title' (${station.name})")
+        }
+    }
+
+    private suspend fun findStationById(id: Int): RadioStation? {
+        StationsDataSource.getStations().find { it.id == id }?.let { return it }
+        return MyRadioDatabase.getInstance(this)
+            .stationDao()
+            .observeUserStations()
+            .first()
+            .find { it.id == id }
+            ?.toRadioStation()
+    }
+
     private fun updateWidget() {
         val player = mediaSession?.player ?: return
         val metadata = player.currentMediaItem?.mediaMetadata
@@ -258,6 +324,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         Log.d(TAG, "onDestroy")
+        serviceScope.cancel()
         RadioWidgetProvider.updateAllWidgets(this, WidgetState())
         VisualizerManager.stop()
         mediaSession?.run {
