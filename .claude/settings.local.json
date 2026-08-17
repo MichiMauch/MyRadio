@@ -13,7 +13,6 @@
       "Bash(git remote add origin git@github.com:MichiMauch/MyRadio.git && git push -u origin main)",
       "Bash(scp meine-app.apk root@78.46.189.129:/data/app-store-apps/)",
       "Bash(ssh root@78.46.189.129 'mv /data/app-store-apps/meine-app.apk /data/app-store-apps/MyRadio.apk')",
-      "Bash(keytool -genkey -v -keystore /Users/michaelmauch/Documents/Development/MyRadio/keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias myradio -dname \"CN=MyRadio, OU=Development, O=MyRadio, L=Unknown, ST=Unknown, C=DE\" -storepass myradio123 -keypass myradio123)",
       "Bash(cp /Users/michaelmauch/Documents/Development/MyRadio/app/build/outputs/apk/release/app-release.apk /Users/michaelmauch/Documents/Development/MyRadio/MyRadio.apk && scp /Users/michaelmauch/Documents/Development/MyRadio/MyRadio.apk root@78.46.189.129:/data/app-store-apps/)",
       "Bash(cp /Users/michaelmauch/Documents/Development/MyRadio/app/build/outputs/apk/release/app-release.apk /Users/michaelmauch/Documents/Development/MyRadio/MyRadio.apk && scp /Users/michaelmauch/Documents/Development/MyRadio/MyRadio.apk root@78.46.189.129:/data/app-store-apps/ && rm /Users/michaelmauch/Documents/Development/MyRadio/MyRadio.apk)",
       "Bash(ssh root@78.46.189.129 'ls -lh /data/app-store-apps/')",

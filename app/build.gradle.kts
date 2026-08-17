@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,26 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+// Release signing credentials are kept out of this (public) repository: they live
+// in local.properties, which is gitignored, or in an environment variable for CI.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingSecret(envName: String, propertyName: String): String? =
+    System.getenv(envName) ?: localProperties.getProperty(propertyName)
+
+val keystoreFile = rootProject.file("keystore.jks")
+val keystorePassword = signingSecret("KEYSTORE_PASSWORD", "keystore.password")
+val keyAliasName = signingSecret("KEY_ALIAS", "key.alias")
+val keyPasswordValue = signingSecret("KEY_PASSWORD", "key.password")
+
+// Without the keystore and its credentials the project still configures and builds
+// (debug, tests, lint) — only the signed release build is unavailable.
+val canSignRelease = keystoreFile.exists() &&
+    keystorePassword != null && keyAliasName != null && keyPasswordValue != null
 
 android {
     namespace = "com.example.myradio"
@@ -19,11 +41,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("${rootProject.projectDir}/keystore.jks")
-            storePassword = "myradio123"
-            keyAlias = "myradio"
-            keyPassword = "myradio123"
+        if (canSignRelease) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = keystorePassword
+                keyAlias = keyAliasName
+                keyPassword = keyPasswordValue
+            }
         }
     }
 
@@ -31,7 +55,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
