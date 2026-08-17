@@ -182,7 +182,7 @@ private fun CatalogStationItem(
                     text = station.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (station.genre.isNotBlank()) {

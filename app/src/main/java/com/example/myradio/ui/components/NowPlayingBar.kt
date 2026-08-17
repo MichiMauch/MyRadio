@@ -1,12 +1,17 @@
 package com.example.myradio.ui.components
 
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,12 +33,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import com.example.myradio.ui.theme.StereoAmber
@@ -146,26 +163,16 @@ fun NowPlayingBar(
                         text = stationName,
                         style = vfdTitleStyle,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         color = StereoText,
-                        modifier = Modifier.basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            initialDelayMillis = 1000,
-                            velocity = 28.dp
-                        )
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (!nowPlayingTitle.isNullOrBlank()) {
-                        Text(
+                        MarqueeText(
                             text = nowPlayingTitle,
                             style = vfdSubStyle,
                             color = StereoAmber,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                initialDelayMillis = 2000,
-                                velocity = 30.dp
-                            )
+                            velocity = 30.dp
                         )
                     }
                     val statusText: String
@@ -223,6 +230,64 @@ fun NowPlayingBar(
                     )
                 }
 
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarqueeText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null,
+    velocity: Dp = 30.dp,
+    separator: String = "     \u25CF     "
+) {
+    val displayText = "$text$separator"
+    val density = LocalDensity.current
+    var segmentWidthPx by remember { mutableFloatStateOf(0f) }
+    val offset = remember { Animatable(0f) }
+
+    LaunchedEffect(text, segmentWidthPx) {
+        if (segmentWidthPx <= 0f) return@LaunchedEffect
+
+        val pxPerMs = with(density) { velocity.toPx() / 1000f }
+        val durationMs = (segmentWidthPx / pxPerMs).toInt().coerceAtLeast(1)
+
+        offset.snapTo(0f)
+        kotlinx.coroutines.delay(1500L)
+        while (true) {
+            offset.animateTo(
+                targetValue = -segmentWidthPx,
+                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing)
+            )
+            offset.snapTo(0f)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .fillMaxWidth()
+    ) {
+        Row(modifier = Modifier
+            .wrapContentSize(unbounded = true, align = Alignment.CenterStart)
+            .offset { IntOffset(offset.value.roundToInt(), 0) }
+        ) {
+            repeat(3) { index ->
+                Text(
+                    text = displayText,
+                    style = style,
+                    color = color,
+                    fontWeight = fontWeight,
+                    maxLines = 1,
+                    softWrap = false,
+                    onTextLayout = { result ->
+                        if (index == 0) segmentWidthPx = result.size.width.toFloat()
+                    }
+                )
             }
         }
     }

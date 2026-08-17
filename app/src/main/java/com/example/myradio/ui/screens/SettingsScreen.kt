@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.example.myradio.ui.theme.StereoAmber
 import com.example.myradio.ui.theme.StereoOutline
 import com.example.myradio.ui.theme.StereoPanel
@@ -58,6 +59,18 @@ fun SettingsScreen(
                 label = "Podcast-Ansicht",
                 currentMode = state.podcastViewMode,
                 onModeChange = onPodcastViewModeChange
+            )
+        }
+
+        item {
+            val context = LocalContext.current
+            val versionName = context.packageManager
+                .getPackageInfo(context.packageName, 0).versionName
+            Text(
+                text = "Version $versionName",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 24.dp)
             )
         }
     }

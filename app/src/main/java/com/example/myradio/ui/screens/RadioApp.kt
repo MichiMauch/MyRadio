@@ -51,6 +51,7 @@ import androidx.mediarouter.app.MediaRouteButton
 import androidx.mediarouter.R as MediaRouterR
 import com.example.myradio.playback.PlaybackRoute
 import com.example.myradio.ui.components.NowPlayingBar
+import com.example.myradio.ui.theme.StereoSubtext
 import com.example.myradio.ui.theme.StereoAmber
 import com.example.myradio.ui.theme.StereoOutline
 import com.example.myradio.ui.theme.StereoPanel
@@ -114,20 +115,37 @@ fun RadioApp(
         selectedTab = 0
     }
 
+    var currentTime by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentTime = java.time.LocalTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        when (selectedTab) {
-                            0 -> "MyRadio"
-                            1 -> "Sender-Katalog"
-                            2 -> "Podcasts"
-                            4 -> "Einstellungen"
-                            else -> "Entdecken"
-                        }
-                    )
+                    Column {
+                        Text(
+                            when (selectedTab) {
+                                0 -> "MyRadio"
+                                1 -> "Sender-Katalog"
+                                2 -> "Podcasts"
+                                4 -> "Einstellungen"
+                                else -> "Entdecken"
+                            },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = currentTime,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StereoSubtext
+                        )
+                    }
                 },
                 scrollBehavior = scrollBehavior,
                 actions = {
